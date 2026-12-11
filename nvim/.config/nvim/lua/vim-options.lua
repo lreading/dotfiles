@@ -40,6 +40,9 @@ vim.keymap.set("n", '<leader>"', ":split<CR>", { noremap = true, silent = true, 
 -- More old habits die hard...
 vim.keymap.set("n", "<C-a>", "ggVG", { noremap = true, silent = true, desc = "Select entire buffer" })
 
+-- nohlsearch shortcut
+vim.keymap.set("n", "<leader>nh", ":nohlsearch<CR>", { noremap = true, silent = true, desc = "Clear search" })
+
 -- Helper: close all floating windows (LSP hover, etc.)
 local function close_floats()
 	local closed = false
