@@ -16,32 +16,8 @@ alias utcdate="date -u +%FT%T.%3NZ"
 alias utc-date="utcdate"
 alias isodate="utcdate"
 alias iso-date="utcdate"
-
-# Bash Completion for the kubectl alias
-complete -o default -F __start_kubectl kc
 alias docker-compose="docker compose"
-
-# K8s
 alias ns="set_k8s_namespace"
-
-function set_k8s_namespace() {
-        kubectl config set-context --current --namespace="$1"
-        echo "Set default namespace to $1"
-}
-
-__k8s_ns_complete() {
-  local cur
-  cur="${COMP_WORDS[COMP_CWORD]}"
-
-  local nss
-  nss="$(kubectl get ns -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null)"
-
-  mapfile -t COMPREPLY < <(compgen -W "$nss" -- "$cur")
-}
-
-# Attach completion to BOTH the function and the alias name
-complete -F __k8s_ns_complete set_k8s_namespace
-complete -F __k8s_ns_complete ns
 
 # I'm impatient, this probably isn't the best
 alias reconcile-flux="flux reconcile kustomization flux-system --with-source"
@@ -128,16 +104,6 @@ git-worktree() {
   fi
 
   cd "$dir" || return 1
-}
-
-kill-ferdium() {
-  local pid
-
-  pid="$(pgrep -o -x ferdium)" || {
-    echo "kill-ferdium: no Ferdium process found" >&2
-    return 1
-  }
-  kill -9 "$pid"
 }
 
 _td_e2e() {

@@ -1,0 +1,1 @@
+set_k8s_namespace.bash
