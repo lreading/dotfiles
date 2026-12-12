@@ -1,0 +1,4 @@
+default_profile = "personal"
+
+[profiles.personal]
+user_id = "@nerdyhick:matrix.org"
