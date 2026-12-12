@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# llama.cpp server settings: these don't **need** to be global.
+# These are here to make quick config tweaks easier
+LLAMA_CPP_MODEL="${1:-ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF}"
+LLAMA_CPP_N_GPU_LAYERS=99
+LLAMA_CPP_CTX_PER_SLOT=8192
+LLAMA_CPP_PARALLEL=4
+LLAMA_CPP_TOTAL_CTX=$((LLAMA_CPP_CTX_PER_SLOT * LLAMA_CPP_PARALLEL))
+LLAMA_CPP_HOST="127.0.0.1"
+LLAMA_CPP_PORT=8012
+LLAMA_CPP_LOG_FILE="/tmp/llama-cpp-completion.log"
+LLAMA_CPP_DEVICE="Vulkan0"
+LLAMA_CPP_STARTUP_TIMEOUT=120
+LLAMA_CPP_PID=""
+
+
+PACMAN_PACKAGES=(
+  "llama-cpp"
+  "ggml-vulkan"
+  "vulkan-radeon"
+  "vulkan-tools"
+  "curl"
+  "jq"
+)
+
+install_os_dependencies_if_needed() {
+  if ! pacman -Q "${PACMAN_PACKAGES[@]}" >/dev/null 2>&1; then
+    echo "OS package prereqs unmet: installing needed packages:"
+    echo "${PACMAN_PACKAGES[@]}"
+    echo
+    sudo pacman -S --needed "${PACMAN_PACKAGES[@]}"
+  fi
+}
+
+start_llama_cpp_server() {
+  echo "Starting llama-server at http://$LLAMA_CPP_HOST:$LLAMA_CPP_PORT/"
+  echo
+
+  llama-server \
+    -hf "$LLAMA_CPP_MODEL" \
+    --n-gpu-layers "$LLAMA_CPP_N_GPU_LAYERS" \
+    --ctx-size "$LLAMA_CPP_TOTAL_CTX" \
+    --parallel "$LLAMA_CPP_PARALLEL" \
+    --host "$LLAMA_CPP_HOST" \
+    --port "$LLAMA_CPP_PORT" \
+    --device "$LLAMA_CPP_DEVICE" > "$LLAMA_CPP_LOG_FILE" 2>&1 &
+
+  LLAMA_CPP_PID="$!"
+}
+
+wait_for_api_ready() {
+  local deadline=$((SECONDS + LLAMA_CPP_STARTUP_TIMEOUT))
+
+  until curl -fs --max-time 2 \
+    "http://$LLAMA_CPP_HOST:$LLAMA_CPP_PORT/health" >/dev/null; do
+
+    if ! kill -0 "$LLAMA_CPP_PID" 2>/dev/null; then
+      echo "llama-server exited before becoming ready. Log:"
+      cat "$LLAMA_CPP_LOG_FILE"
+      exit 1
+    fi
+
+    if (( SECONDS >= deadline )); then
+      echo "Timed out after ${LLAMA_CPP_STARTUP_TIMEOUT}s waiting for llama-server."
+      echo "Log:"
+      cat "$LLAMA_CPP_LOG_FILE"
+      exit 1
+    fi
+
+    sleep 1
+  done
+}
+
+
+verify_code_completion() {
+  curl -fsS "http://$LLAMA_CPP_HOST:$LLAMA_CPP_PORT/infill" \
+    -H 'Content-Type: application/json' \
+    -d '{
+      "input_prefix": "def is_prime(n: int) -> bool:\n    ",
+      "input_suffix": "\n\nprint(is_prime(17))",
+      "n_predict": 128,
+      "temperature": 0.1,
+      "stream": false
+    }' | jq '{content, timings}'
+}
+
+wait_for_startup() {
+  wait_for_api_ready
+  if ! verify_code_completion; then
+    echo "Code completion test failed. API reported ready, but the infill endpoint errored."
+    echo
+    echo "Check the log file $LLAMA_CPP_LOG_FILE"
+    exit 1
+  fi
+}
+
+main() {
+  install_os_dependencies_if_needed
+  start_llama_cpp_server
+  wait_for_startup
+
+  echo
+  echo "Server available at http://$LLAMA_CPP_HOST:$LLAMA_CPP_PORT"
+  echo "Press Ctrl+C to stop."
+  wait "$LLAMA_CPP_PID"
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+
+  if [[ -n ${LLAMA_CPP_PID:-} ]]; then
+    kill "$LLAMA_CPP_PID" 2>/dev/null || true
+    wait "$LLAMA_CPP_PID" 2>/dev/null || true
+  fi
+
+  exit "$status"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+main
+
