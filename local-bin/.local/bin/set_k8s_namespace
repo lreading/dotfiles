@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $# -ne 1 || -z "$1" ]]; then
+  echo "Usage: set_k8s_namespace <namespace>" >&2
+  exit 2
+fi
+
+namespace="$1"
+
+kubectl config set-context --current --namespace="$namespace"
+echo "Set default namespace to $namespace"
