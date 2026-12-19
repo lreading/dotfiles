@@ -9,6 +9,14 @@ return {
         require("remote-sshfs").setup({})
         require("telescope").load_extension("remote-sshfs")
     end,
+    cmd = {
+        "RemoteSSHFSConnect",
+        "RemoteSSHFSDisconnect",
+        "RemoteSSHFSEdit",
+        "RemoteSSHFSReload",
+        "RemoteSSHFSFindFiles",
+        "RemoteSSHFSLiveGrep",
+    },
     keys = {
         {
             "<leader>rs",
